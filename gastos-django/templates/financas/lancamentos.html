@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load moeda %}
+{% block titulo %}Lançamentos{% endblock %}
+{% block conteudo %}
+<header class="topo">
+  <h1>Lançamentos</h1>
+  <div class="acoes">
+    <a class="botao" href="{% url 'lancamento_novo' 'despesa' %}">Nova despesa</a>
+    <a class="botao-sec" href="{% url 'lancamento_novo' 'receita' %}">Nova receita</a>
+  </div>
+</header>
+<form method="get" class="filtros">
+  {{ filtro.as_div }}
+  <div class="acoes"><button class="botao" type="submit">Filtrar</button><a class="botao-sec" href="{% url 'lancamentos' %}">Limpar</a></div>
+</form>
+<p class="totais">
+  <span class="receita">Receitas {{ total_receitas|brl }}</span>
+  <span class="despesa">Despesas {{ total_despesas|brl }}</span>
+  <span class="exporta">Exportar: <a href="{% url 'exportar' 'csv' %}?{{ consulta }}">CSV</a> · <a href="{% url 'exportar' 'json' %}?{{ consulta }}">JSON</a></span>
+</p>
+<ul class="lista">
+  {% for i in itens %}
+  <li class="linha">
+    <span class="bolinha" style="background:{{ i.categoria.cor }}"></span>
+    <span class="grande">{{ i.descricao }}<small>{{ i.categoria.nome }} · {{ i.data|date:"d/m/Y" }}</small></span>
+    <span class="valor {{ i.slug }}">{{ i.valor_assinado|brl }}</span>
+    <span class="acoes-linha"><a href="{% url 'lancamento_editar' i.slug i.pk %}">Editar</a> <a href="{% url 'lancamento_excluir' i.slug i.pk %}">Excluir</a></span>
+  </li>
+  {% empty %}
+  <li class="vazio">Nada encontrado. Registre uma despesa ou ajuste os filtros.</li>
+  {% endfor %}
+</ul>
+{% endblock %}
