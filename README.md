@@ -2,12 +2,6 @@
 
 > Aplicação web em **Django (Python)** para registrar receitas e despesas, definir orçamentos mensais e enxergar para onde o dinheiro está indo.
 
-- **Demonstração online (GitHub Pages):** `https://SEU-USUARIO.github.io/NOME-DO-REPOSITORIO/`
-- **Repositório:** `https://github.com/SEU-USUARIO/NOME-DO-REPOSITORIO`
-- **Diagrama de classes:** [`diagramas/diagrama-de-classes.md`](diagramas/diagrama-de-classes.md)
-
----
-
 ## 1. Título
 
 **Gastos — Sistema de Controle de Despesas Pessoais e Renda**
