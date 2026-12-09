@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load moeda static %}
+{% block titulo %}Painel{% endblock %}
+{% block conteudo %}
+<header class="topo">
+  <h1>{{ mes|nome_mes|capfirst }} de {{ ano }}</h1>
+  <div class="acoes">
+    <a class="botao-sec" href="?mes={{ mes_anterior }}" aria-label="Mês anterior">Anterior</a>
+    <a class="botao-sec" href="?mes={{ mes_proximo }}" aria-label="Próximo mês">Próximo</a>
+    <a class="botao" href="{% url 'lancamento_novo' 'despesa' %}">Nova despesa</a>
+  </div>
+</header>
+
+<section class="saldo" aria-label="Saldo do mês">
+  <p class="saldo-rotulo">Saldo do mês</p>
+  <p class="saldo-valor {% if resumo.saldo < 0 %}negativo{% endif %}">{{ resumo.saldo|brl }}</p>
+  <div class="barra grossa" title="Parte da renda já gasta"><span class="preench {% if resumo.percentual_gasto > 100 %}estourado{% elif resumo.percentual_gasto >= 80 %}atencao{% else %}ok{% endif %}" style="width:{{ resumo.percentual_gasto|pct_barra }}%"></span></div>
+  <p class="detalhe">
+    {% if resumo.total_receitas %}Você já gastou {{ resumo.percentual_gasto }}% da renda do mês.{% else %}Registre uma receita para ver quanto da renda já foi gasta.{% endif %}
+  </p>
+  <dl class="numeros">
+    <div><dt>Receitas</dt><dd class="receita">{{ resumo.total_receitas|brl }}</dd></div>
+    <div><dt>Despesas</dt><dd class="despesa">{{ resumo.total_despesas|brl }}</dd></div>
+    <div><dt>Média por despesa</dt><dd>{{ resumo.media_despesas|brl }}</dd></div>
+    <div><dt>Qtd. de despesas</dt><dd>{{ resumo.quantidade_despesas }}</dd></div>
+  </dl>
+</section>
+
+<div class="duas-colunas">
+  <section>
+    <h2>Para onde foi o dinheiro</h2>
+    {% if por_categoria %}
+    <canvas id="graf-categorias" height="220" aria-label="Despesas por categoria" role="img"></canvas>
+    <ul class="lista compacta">
+      {% for c in por_categoria %}
+      <li class="linha"><span class="bolinha" style="background:{{ c.cor }}"></span><span class="grande">{{ c.nome }}</span><span>{{ c.percentual }}%</span><span class="valor">{{ c.total|brl }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="vazio">Sem despesas neste mês.</p>{% endif %}
+  </section>
+  <section>
+    <h2>Últimos 6 meses</h2>
+    <canvas id="graf-historico" height="220" aria-label="Receitas e despesas por mês" role="img"></canvas>
+    <h2>Orçamentos do mês</h2>
+    {% for o in orcamentos %}
+    <div class="orc">
+      <p class="linha-topo"><span>{{ o.categoria.nome }}</span><span class="detalhe">{{ o.gasto|brl }} / {{ o.limite|brl }}</span></p>
+      <div class="barra"><span class="preench {{ o.status }}" style="width:{{ o.percentual|pct_barra }}%"></span></div>
+    </div>
+    {% empty %}<p class="vazio">Nenhum orçamento para este mês. <a href="{% url 'orcamento_novo' %}">Criar orçamento</a></p>{% endfor %}
+  </section>
+</div>
+
+<section>
+  <h2>Movimentações recentes</h2>
+  <ul class="lista">
+    {% for i in recentes %}
+    <li class="linha"><span class="bolinha" style="background:{{ i.categoria.cor }}"></span>
+      <span class="grande">{{ i.descricao }}<small>{{ i.categoria.nome }} · {{ i.data|date:"d/m/Y" }}</small></span>
+      <span class="valor {{ i.slug }}">{{ i.valor_assinado|brl }}</span></li>
+    {% empty %}<li class="vazio">Nenhuma movimentação neste mês.</li>{% endfor %}
+  </ul>
+  <p><a href="{% url 'lancamentos' %}">Ver todos os lançamentos</a></p>
+</section>
+{{ grafico_categorias|json_script:"dados-categorias" }}
+{{ grafico_historico|json_script:"dados-historico" }}
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="{% static 'js/graficos.js' %}"></script>
+{% endblock %}

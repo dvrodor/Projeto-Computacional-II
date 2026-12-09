@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titulo %}Criar conta{% endblock %}
+{% block solo %}
+<section class="cartao-solo">
+  <h1>Criar conta</h1>
+  <p class="sub">Leva um minuto. As categorias mais comuns já vêm prontas.</p>
+  <form method="post" class="formulario">{% csrf_token %}
+    {{ form.as_div }}
+    <button class="botao" type="submit">Criar conta</button>
+  </form>
+  <p class="rodape-solo">Já tem conta? <a href="{% url 'login' %}">Entrar</a></p>
+</section>
+{% endblock %}
