@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block titulo %}Categorias{% endblock %}
+{% block conteudo %}
+<header class="topo"><h1>Categorias</h1><a class="botao" href="{% url 'categoria_nova' %}">Nova categoria</a></header>
+<ul class="lista">
+  {% for c in categorias %}
+  <li class="linha">
+    <span class="bolinha" style="background:{{ c.cor }}"></span>
+    <span class="grande">{{ c.nome }}</span>
+    <span class="etiqueta etiqueta-{{ c.tipo }}">{{ c.get_tipo_display }}</span>
+    <span class="acoes-linha"><a href="{% url 'categoria_editar' c.pk %}">Editar</a> <a href="{% url 'categoria_excluir' c.pk %}">Excluir</a></span>
+  </li>
+  {% empty %}
+  <li class="vazio">Nenhuma categoria ainda. Crie a primeira para começar a registrar.</li>
+  {% endfor %}
+</ul>
+{% endblock %}
