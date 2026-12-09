@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gastos · demonstração online</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<div class="shell">
+  <nav class="nav" aria-label="Principal">
+    <span class="marca">Gastos</span>
+    <button class="nav-item" data-rota="painel">Painel</button>
+    <button class="nav-item" data-rota="lancamentos">Lançamentos</button>
+    <button class="nav-item" data-rota="orcamentos">Orçamentos</button>
+    <button class="nav-item" data-rota="categorias">Categorias</button>
+    <p class="nota">Demonstração: seus dados ficam só neste navegador.<br><button id="btn-resetar" type="button">Restaurar exemplo</button></p>
+  </nav>
+  <main class="conteudo" id="app" aria-live="polite"></main>
+</div>
+<dialog id="dlg"><form method="dialog" class="formulario" id="dlg-form"></form></dialog>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
