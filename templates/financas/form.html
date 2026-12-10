@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titulo %}{{ rotulo }}{% endblock %}
+{% block conteudo %}
+<header class="topo"><h1>{% if object %}Editar{% else %}Nova{% endif %} {{ rotulo|lower }}</h1></header>
+<form method="post" class="formulario largo">{% csrf_token %}
+  {{ form.as_div }}
+  <div class="acoes">
+    <button class="botao" type="submit">Salvar</button>
+    <a class="botao-sec" href="javascript:history.back()">Cancelar</a>
+  </div>
+</form>
+{% endblock %}
