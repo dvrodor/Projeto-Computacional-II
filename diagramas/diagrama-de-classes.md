@@ -69,14 +69,12 @@ classDiagram
         +gerar(lancamentos) str
     }
 
-    class FinancasError
-    class FormatoNaoSuportadoError
 
     Lancamento <|-- Despesa
     Lancamento <|-- Receita
     Exportador <|.. ExportadorCSV
     Exportador <|.. ExportadorJSON
-    FinancasError <|-- FormatoNaoSuportadoError
+
 
     Categoria "1" o-- "*" Lancamento : classifica
     Categoria "1" o-- "*" Orcamento : limita
