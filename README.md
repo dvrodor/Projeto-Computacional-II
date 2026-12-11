@@ -4,6 +4,7 @@ Aplicação web em **Django (Python)** para registrar receitas e despesas, defin
 
 Diagrama de classes: [`diagramas/diagrama-de-classes.md`](diagramas/diagrama-de-classes.md)
 
+Integrantes do Grupo: Pedro Nunes e Davi Rodor.
 ---
 
 ## 1. Título
