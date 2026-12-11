@@ -1,0 +1,1247 @@
+# ===== manage.py =====
+
+import os
+import sys
+
+
+def main():
+    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+    try:
+        from django.core.management import execute_from_command_line
+    except ImportError as exc:
+        raise ImportError(
+            "Couldn't import Django. Are you sure it's installed and "
+            "available on your PYTHONPATH environment variable? Did you "
+            "forget to activate a virtual environment?"
+        ) from exc
+    execute_from_command_line(sys.argv)
+
+
+if __name__ == '__main__':
+    main()
+
+
+# ===== config/settings.py =====
+
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'chave-de-desenvolvimento')
+
+DEBUG = os.environ.get('DJANGO_DEBUG', '1') == '1'
+
+ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
+
+
+INSTALLED_APPS = [
+    'django.contrib.admin',
+    'django.contrib.auth',
+    'django.contrib.contenttypes',
+    'django.contrib.sessions',
+    'django.contrib.messages',
+    'django.contrib.staticfiles',
+    'financas',
+]
+
+MIDDLEWARE = [
+    'django.middleware.security.SecurityMiddleware',
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.common.CommonMiddleware',
+    'django.middleware.csrf.CsrfViewMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'django.contrib.messages.middleware.MessageMiddleware',
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+]
+
+ROOT_URLCONF = 'config.urls'
+
+TEMPLATES = [
+    {
+        'BACKEND': 'django.template.backends.django.DjangoTemplates',
+        'DIRS': [BASE_DIR / 'templates'],
+        'APP_DIRS': True,
+        'OPTIONS': {
+            'context_processors': [
+                'django.template.context_processors.request',
+                'django.contrib.auth.context_processors.auth',
+                'django.contrib.messages.context_processors.messages',
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = 'config.wsgi.application'
+
+
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': BASE_DIR / 'db.sqlite3',
+    }
+}
+
+
+AUTH_PASSWORD_VALIDATORS = [
+    {
+        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+    },
+    {
+        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+    },
+    {
+        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
+    },
+    {
+        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
+    },
+]
+
+
+LANGUAGE_CODE = 'pt-br'
+
+TIME_ZONE = 'America/Sao_Paulo'
+
+USE_I18N = True
+
+USE_TZ = True
+
+
+STATIC_URL = 'static/'
+
+
+MAILERS = {
+    'default': {
+        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+    },
+}
+
+STATICFILES_DIRS = [BASE_DIR / 'static']
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = 'dashboard'
+LOGOUT_REDIRECT_URL = 'login'
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# ===== config/urls.py =====
+
+from django.contrib import admin
+from django.urls import include, path
+
+urlpatterns = [
+    path('admin/', admin.site.urls),
+    path('contas/', include('django.contrib.auth.urls')),
+    path('', include('financas.urls')),
+]
+
+
+# ===== config/wsgi.py =====
+
+import os
+
+from django.core.wsgi import get_wsgi_application
+
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+
+application = get_wsgi_application()
+
+
+# ===== config/asgi.py =====
+
+import os
+
+from django.core.asgi import get_asgi_application
+
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+
+application = get_asgi_application()
+
+
+# ===== financas/apps.py =====
+
+from django.apps import AppConfig
+
+
+class FinancasConfig(AppConfig):
+    name = 'financas'
+
+
+# ===== financas/exceptions.py =====
+
+class FinancasError(Exception):
+    pass
+
+
+class FormatoNaoSuportadoError(FinancasError):
+    pass
+
+
+# ===== financas/models.py =====
+
+from datetime import date
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.db.models import Sum
+
+
+class Categoria(models.Model):
+    TIPO_DESPESA = "despesa"
+    TIPO_RECEITA = "receita"
+    TIPOS = [(TIPO_DESPESA, "Despesa"), (TIPO_RECEITA, "Receita")]
+
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="categorias")
+    nome = models.CharField(max_length=60)
+    tipo = models.CharField(max_length=10, choices=TIPOS, default=TIPO_DESPESA)
+    cor = models.CharField(max_length=7, default="#0E5A64", help_text="Cor em hexadecimal, ex.: #0E5A64")
+
+    class Meta:
+        ordering = ["tipo", "nome"]
+        constraints = [
+            models.UniqueConstraint(fields=["usuario", "nome", "tipo"], name="categoria_unica_por_usuario")
+        ]
+
+    def __str__(self):
+        return self.nome
+
+
+class Lancamento(models.Model):
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="%(class)ss"
+    )
+    descricao = models.CharField("descrição", max_length=120)
+    valor = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    categoria = models.ForeignKey(Categoria, on_delete=models.PROTECT, related_name="%(class)ss")
+    data = models.DateField(default=date.today)
+    observacao = models.TextField("observação", blank=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    sinal = 0
+    rotulo = ""
+    tipo_categoria = ""
+
+    class Meta:
+        abstract = True
+        ordering = ["-data", "-id"]
+
+    def __str__(self):
+        return f"{self.descricao} ({self.valor})"
+
+    @property
+    def valor_assinado(self) -> Decimal:
+        return self.valor * self.sinal
+
+    def clean(self):
+        super().clean()
+        if self.valor is not None and self.valor <= 0:
+            raise ValidationError({"valor": "O valor deve ser maior que zero."})
+        if self.categoria_id and self.categoria.tipo != self.tipo_categoria:
+            raise ValidationError({"categoria": f"Escolha uma categoria de {self.rotulo.lower()}."})
+        if self.categoria_id and self.usuario_id and self.categoria.usuario_id != self.usuario_id:
+            raise ValidationError({"categoria": "Categoria inválida."})
+
+
+class Despesa(Lancamento):
+    sinal = -1
+    rotulo = "Despesa"
+    tipo_categoria = Categoria.TIPO_DESPESA
+    slug = "despesa"
+
+
+class Receita(Lancamento):
+    sinal = 1
+    rotulo = "Receita"
+    tipo_categoria = Categoria.TIPO_RECEITA
+    slug = "receita"
+
+
+MODELOS_POR_TIPO = {"despesa": Despesa, "receita": Receita}
+
+
+class Orcamento(models.Model):
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="orcamentos")
+    categoria = models.ForeignKey(Categoria, on_delete=models.CASCADE, related_name="orcamentos")
+    ano = models.PositiveSmallIntegerField()
+    mes = models.PositiveSmallIntegerField()
+    limite = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+
+    class Meta:
+        ordering = ["-ano", "-mes", "categoria__nome"]
+        constraints = [
+            models.UniqueConstraint(fields=["usuario", "categoria", "ano", "mes"], name="orcamento_unico_por_mes")
+        ]
+
+    def __str__(self):
+        return f"{self.categoria} {self.mes:02d}/{self.ano}"
+
+    def clean(self):
+        super().clean()
+        if not 1 <= (self.mes or 0) <= 12:
+            raise ValidationError({"mes": "O mês deve estar entre 1 e 12."})
+        if self.categoria_id and self.categoria.tipo != Categoria.TIPO_DESPESA:
+            raise ValidationError({"categoria": "Orçamentos só valem para categorias de despesa."})
+
+    @property
+    def gasto(self) -> Decimal:
+        total = Despesa.objects.filter(
+            usuario=self.usuario_id, categoria=self.categoria_id, data__year=self.ano, data__month=self.mes
+        ).aggregate(t=Sum("valor"))["t"]
+        return total or Decimal("0")
+
+    @property
+    def percentual(self) -> int:
+        return int((self.gasto / self.limite) * 100) if self.limite else 0
+
+    @property
+    def status(self) -> str:
+        p = self.percentual
+        if p > 100:
+            return "estourado"
+        return "atencao" if p >= 80 else "ok"
+
+    @property
+    def restante(self) -> Decimal:
+        return self.limite - self.gasto
+
+
+# ===== financas/services.py =====
+
+import calendar
+import csv
+import io
+import json
+from abc import ABC, abstractmethod
+from datetime import date
+from decimal import Decimal
+
+from django.db.models import Count, Sum
+
+from .exceptions import FormatoNaoSuportadoError
+from .models import Categoria, Despesa, Orcamento, Receita
+
+CATEGORIAS_PADRAO = {
+    Categoria.TIPO_DESPESA: [
+        ("Alimentação", "#D1495B"), ("Transporte", "#EDAE49"), ("Moradia", "#0E5A64"),
+        ("Lazer", "#7B5EA7"), ("Saúde", "#2E8B57"), ("Educação", "#3D7EA6"), ("Outros", "#6B7A86"),
+    ],
+    Categoria.TIPO_RECEITA: [("Salário", "#2E8B57"), ("Extras", "#3D7EA6")],
+}
+
+
+def criar_categorias_padrao(usuario):
+    for tipo, itens in CATEGORIAS_PADRAO.items():
+        for nome, cor in itens:
+            Categoria.objects.get_or_create(usuario=usuario, nome=nome, tipo=tipo, defaults={"cor": cor})
+
+
+def primeiro_dia(ano: int, mes: int) -> date:
+    return date(ano, mes, 1)
+
+
+def ultimo_dia(ano: int, mes: int) -> date:
+    return date(ano, mes, calendar.monthrange(ano, mes)[1])
+
+
+class Extrato:
+    def __init__(self, usuario, tipo="", categoria=None, inicio=None, fim=None, busca=""):
+        self.usuario, self.tipo, self.categoria = usuario, tipo, categoria
+        self.inicio, self.fim, self.busca = inicio, fim, busca
+
+    def _consulta(self, modelo):
+        qs = modelo.objects.filter(usuario=self.usuario).select_related("categoria")
+        if self.categoria:
+            qs = qs.filter(categoria=self.categoria)
+        if self.inicio:
+            qs = qs.filter(data__gte=self.inicio)
+        if self.fim:
+            qs = qs.filter(data__lte=self.fim)
+        if self.busca:
+            qs = qs.filter(descricao__icontains=self.busca)
+        return qs
+
+    def itens(self):
+        modelos = [m for m in (Despesa, Receita) if not self.tipo or m.slug == self.tipo]
+        todos = [item for m in modelos for item in self._consulta(m)]
+        return sorted(todos, key=lambda x: (x.data, x.criado_em), reverse=True)
+
+
+class ResumoFinanceiro:
+    def __init__(self, usuario, inicio: date, fim: date):
+        self.usuario, self.inicio, self.fim = usuario, inicio, fim
+
+    def _filtrar(self, modelo):
+        return modelo.objects.filter(usuario=self.usuario, data__range=(self.inicio, self.fim))
+
+    @property
+    def total_receitas(self) -> Decimal:
+        return self._filtrar(Receita).aggregate(t=Sum("valor"))["t"] or Decimal("0")
+
+    @property
+    def total_despesas(self) -> Decimal:
+        return self._filtrar(Despesa).aggregate(t=Sum("valor"))["t"] or Decimal("0")
+
+    @property
+    def saldo(self) -> Decimal:
+        return self.total_receitas - self.total_despesas
+
+    @property
+    def quantidade_despesas(self) -> int:
+        return self._filtrar(Despesa).count()
+
+    @property
+    def media_despesas(self) -> Decimal:
+        qtd = self.quantidade_despesas
+        return (self.total_despesas / qtd).quantize(Decimal("0.01")) if qtd else Decimal("0")
+
+    @property
+    def percentual_gasto(self) -> int:
+        if not self.total_receitas:
+            return 0
+        return int(self.total_despesas / self.total_receitas * 100)
+
+    def despesas_por_categoria(self):
+        linhas = (
+            self._filtrar(Despesa)
+            .values("categoria__nome", "categoria__cor")
+            .annotate(total=Sum("valor"), qtd=Count("id"))
+            .order_by("-total")
+        )
+        total = self.total_despesas
+        return [
+            {"nome": l["categoria__nome"], "cor": l["categoria__cor"], "total": l["total"], "qtd": l["qtd"],
+             "percentual": int(l["total"] / total * 100) if total else 0}
+            for l in linhas
+        ]
+
+
+def historico_mensal(usuario, ano: int, mes: int, meses: int = 6):
+    saida = []
+    for i in range(meses - 1, -1, -1):
+        m, a = mes - i, ano
+        while m < 1:
+            m, a = m + 12, a - 1
+        r = ResumoFinanceiro(usuario, primeiro_dia(a, m), ultimo_dia(a, m))
+        saida.append({"rotulo": f"{m:02d}/{a}", "receitas": float(r.total_receitas), "despesas": float(r.total_despesas)})
+    return saida
+
+
+def orcamentos_do_mes(usuario, ano: int, mes: int):
+    return list(Orcamento.objects.filter(usuario=usuario, ano=ano, mes=mes).select_related("categoria"))
+
+
+class Exportador(ABC):
+    extensao = ""
+    content_type = ""
+
+    @abstractmethod
+    def gerar(self, lancamentos) -> str:
+        ...
+
+    @staticmethod
+    def _linha(l):
+        return {
+            "tipo": l.rotulo, "descricao": l.descricao, "categoria": l.categoria.nome,
+            "valor": str(l.valor), "data": l.data.isoformat(), "observacao": l.observacao,
+        }
+
+
+class ExportadorCSV(Exportador):
+    extensao, content_type = "csv", "text/csv; charset=utf-8"
+
+    def gerar(self, lancamentos) -> str:
+        saida = io.StringIO()
+        campos = ["tipo", "descricao", "categoria", "valor", "data", "observacao"]
+        escritor = csv.DictWriter(saida, fieldnames=campos)
+        escritor.writeheader()
+        for l in lancamentos:
+            escritor.writerow(self._linha(l))
+        return saida.getvalue()
+
+
+class ExportadorJSON(Exportador):
+    extensao, content_type = "json", "application/json; charset=utf-8"
+
+    def gerar(self, lancamentos) -> str:
+        return json.dumps([self._linha(l) for l in lancamentos], ensure_ascii=False, indent=2)
+
+
+def obter_exportador(formato: str) -> Exportador:
+    exportadores = {"csv": ExportadorCSV, "json": ExportadorJSON}
+    try:
+        return exportadores[formato]()
+    except KeyError:
+        raise FormatoNaoSuportadoError(f"Formato não suportado: {formato}") from None
+
+
+# ===== financas/forms.py =====
+
+from datetime import date
+
+from django import forms
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.models import User
+
+from .models import Categoria, Despesa, Orcamento, Receita
+
+
+class DataInput(forms.DateInput):
+    input_type = "date"
+
+    def __init__(self, **kw):
+        super().__init__(format="%Y-%m-%d", **kw)
+
+
+class LancamentoForm(forms.ModelForm):
+    class Meta:
+        fields = ["descricao", "valor", "categoria", "data", "observacao"]
+        widgets = {"data": DataInput(), "observacao": forms.Textarea(attrs={"rows": 2})}
+
+    def __init__(self, *args, usuario=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.usuario = usuario
+        self.fields["categoria"].queryset = Categoria.objects.filter(
+            usuario=usuario, tipo=self._meta.model.tipo_categoria
+        )
+
+    def _post_clean(self):
+        self.instance.usuario = self.usuario
+        super()._post_clean()
+
+
+class DespesaForm(LancamentoForm):
+    class Meta(LancamentoForm.Meta):
+        model = Despesa
+
+
+class ReceitaForm(LancamentoForm):
+    class Meta(LancamentoForm.Meta):
+        model = Receita
+
+
+FORMULARIOS = {"despesa": DespesaForm, "receita": ReceitaForm}
+
+
+class CategoriaForm(forms.ModelForm):
+    class Meta:
+        model = Categoria
+        fields = ["nome", "tipo", "cor"]
+        widgets = {"cor": forms.TextInput(attrs={"type": "color"})}
+
+    def __init__(self, *args, usuario=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.usuario = usuario
+
+    def clean(self):
+        dados = super().clean()
+        nome, tipo = dados.get("nome"), dados.get("tipo")
+        if nome and tipo:
+            existe = Categoria.objects.filter(usuario=self.usuario, nome__iexact=nome, tipo=tipo)
+            if self.instance.pk:
+                existe = existe.exclude(pk=self.instance.pk)
+            if existe.exists():
+                raise forms.ValidationError("Você já tem uma categoria com esse nome e tipo.")
+        return dados
+
+
+MESES = [(i, n) for i, n in enumerate(
+    ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto",
+     "Setembro", "Outubro", "Novembro", "Dezembro"], start=1)]
+
+
+class OrcamentoForm(forms.ModelForm):
+    mes = forms.TypedChoiceField(choices=MESES, coerce=int, label="Mês")
+
+    class Meta:
+        model = Orcamento
+        fields = ["categoria", "mes", "ano", "limite"]
+
+    def __init__(self, *args, usuario=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.usuario = usuario
+        self.fields["categoria"].queryset = Categoria.objects.filter(usuario=usuario, tipo=Categoria.TIPO_DESPESA)
+        if not self.instance.pk:
+            hoje = date.today()
+            self.initial.setdefault("mes", hoje.month)
+            self.initial.setdefault("ano", hoje.year)
+
+    def _post_clean(self):
+        self.instance.usuario = self.usuario
+        super()._post_clean()
+
+    def validate_unique(self):
+        pass
+
+    def clean(self):
+        dados = super().clean()
+        cat, ano, mes = dados.get("categoria"), dados.get("ano"), dados.get("mes")
+        if cat and ano and mes:
+            existe = Orcamento.objects.filter(usuario=self.usuario, categoria=cat, ano=ano, mes=mes)
+            if self.instance.pk:
+                existe = existe.exclude(pk=self.instance.pk)
+            if existe.exists():
+                raise forms.ValidationError("Já existe um orçamento dessa categoria para esse mês.")
+        return dados
+
+
+class FiltroForm(forms.Form):
+    TIPOS = [("", "Despesas e receitas"), ("despesa", "Só despesas"), ("receita", "Só receitas")]
+    tipo = forms.ChoiceField(choices=TIPOS, required=False)
+    categoria = forms.ModelChoiceField(queryset=Categoria.objects.none(), required=False, empty_label="Todas as categorias")
+    inicio = forms.DateField(required=False, widget=DataInput(), label="De")
+    fim = forms.DateField(required=False, widget=DataInput(), label="Até")
+    busca = forms.CharField(required=False, label="Buscar", widget=forms.TextInput(attrs={"placeholder": "Descrição"}))
+
+    def __init__(self, *args, usuario=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["categoria"].queryset = Categoria.objects.filter(usuario=usuario)
+
+    def clean(self):
+        dados = super().clean()
+        if dados.get("inicio") and dados.get("fim") and dados["inicio"] > dados["fim"]:
+            raise forms.ValidationError("A data inicial não pode ser depois da data final.")
+        return dados
+
+
+class CadastroForm(UserCreationForm):
+    email = forms.EmailField(required=False)
+
+    class Meta(UserCreationForm.Meta):
+        model = User
+        fields = ["username", "email"]
+
+
+# ===== financas/views.py =====
+
+from datetime import date
+
+from django.contrib import messages
+from django.contrib.auth import login
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db.models import ProtectedError
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse_lazy
+from django.views import View
+from django.views.generic import CreateView, DeleteView, FormView, ListView, TemplateView, UpdateView
+
+from .exceptions import FormatoNaoSuportadoError
+from .forms import CadastroForm, CategoriaForm, FiltroForm, FORMULARIOS, OrcamentoForm
+from .models import MODELOS_POR_TIPO, Categoria, Orcamento
+from .services import (Extrato, ResumoFinanceiro, criar_categorias_padrao, historico_mensal, obter_exportador,
+                       orcamentos_do_mes, primeiro_dia, ultimo_dia)
+
+
+class CadastroView(FormView):
+    template_name = "registration/cadastro.html"
+    form_class = CadastroForm
+    success_url = reverse_lazy("dashboard")
+
+    def form_valid(self, form):
+        usuario = form.save()
+        criar_categorias_padrao(usuario)
+        login(self.request, usuario)
+        messages.success(self.request, "Conta criada. Já deixamos algumas categorias prontas para você.")
+        return super().form_valid(form)
+
+
+class PropriedadeMixin(LoginRequiredMixin):
+    def get_queryset(self):
+        return super().get_queryset().filter(usuario=self.request.user)
+
+
+class UsuarioMixin(PropriedadeMixin):
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["usuario"] = self.request.user
+        return kwargs
+
+    def form_valid(self, form):
+        form.instance.usuario = self.request.user
+        return super().form_valid(form)
+
+
+def mes_da_requisicao(request):
+    hoje = date.today()
+    try:
+        ano, mes = map(int, request.GET.get("mes", "").split("-"))
+        primeiro_dia(ano, mes)
+    except ValueError:
+        ano, mes = hoje.year, hoje.month
+    return ano, mes
+
+
+def mes_vizinho(ano, mes, delta):
+    mes += delta
+    if mes < 1:
+        return ano - 1, 12
+    if mes > 12:
+        return ano + 1, 1
+    return ano, mes
+
+
+class DashboardView(LoginRequiredMixin, TemplateView):
+    template_name = "financas/dashboard.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ano, mes = mes_da_requisicao(self.request)
+        usuario = self.request.user
+        resumo = ResumoFinanceiro(usuario, primeiro_dia(ano, mes), ultimo_dia(ano, mes))
+        por_categoria = resumo.despesas_por_categoria()
+        anterior, proximo = mes_vizinho(ano, mes, -1), mes_vizinho(ano, mes, 1)
+        extrato = Extrato(usuario, inicio=primeiro_dia(ano, mes), fim=ultimo_dia(ano, mes)).itens()
+        ctx.update(
+            resumo=resumo, ano=ano, mes=mes, por_categoria=por_categoria,
+            orcamentos=orcamentos_do_mes(usuario, ano, mes), recentes=extrato[:6],
+            mes_anterior="%d-%02d" % anterior, mes_proximo="%d-%02d" % proximo,
+            grafico_categorias={"rotulos": [c["nome"] for c in por_categoria],
+                                "valores": [float(c["total"]) for c in por_categoria],
+                                "cores": [c["cor"] for c in por_categoria]},
+            grafico_historico=historico_mensal(usuario, ano, mes),
+        )
+        return ctx
+
+
+class ExtratoView(LoginRequiredMixin, TemplateView):
+    template_name = "financas/lancamentos.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        filtro = FiltroForm(self.request.GET or None, usuario=self.request.user)
+        itens, total_r, total_d = [], 0, 0
+        if filtro.is_valid():
+            d = filtro.cleaned_data
+            itens = Extrato(self.request.user, d["tipo"], d["categoria"], d["inicio"], d["fim"], d["busca"]).itens()
+        elif not self.request.GET:
+            itens = Extrato(self.request.user).itens()
+        for i in itens:
+            if i.sinal > 0:
+                total_r += i.valor
+            else:
+                total_d += i.valor
+        ctx.update(filtro=filtro, itens=itens, total_receitas=total_r, total_despesas=total_d,
+                   consulta=self.request.GET.urlencode())
+        return ctx
+
+
+class LancamentoMixin(PropriedadeMixin):
+    template_name = "financas/form.html"
+    success_url = reverse_lazy("lancamentos")
+
+    def dispatch(self, request, *args, **kwargs):
+        self.tipo = kwargs["tipo"]
+        if self.tipo not in MODELOS_POR_TIPO:
+            raise Http404
+        self.model = MODELOS_POR_TIPO[self.tipo]
+        if not isinstance(self, DeleteView):
+            self.form_class = FORMULARIOS[self.tipo]
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["tipo"], ctx["rotulo"] = self.tipo, self.model.rotulo
+        return ctx
+
+
+class LancamentoCreate(UsuarioMixin, LancamentoMixin, CreateView):
+    def form_valid(self, form):
+        messages.success(self.request, f"{self.model.rotulo} registrada.")
+        return super().form_valid(form)
+
+
+class LancamentoUpdate(UsuarioMixin, LancamentoMixin, UpdateView):
+    def form_valid(self, form):
+        messages.success(self.request, "Alterações salvas.")
+        return super().form_valid(form)
+
+
+class LancamentoDelete(LancamentoMixin, DeleteView):
+    template_name = "financas/confirmar_exclusao.html"
+
+    def form_valid(self, form):
+        messages.success(self.request, f"{self.model.rotulo} excluída.")
+        return super().form_valid(form)
+
+
+class CategoriaList(LoginRequiredMixin, ListView):
+    template_name = "financas/categorias.html"
+    context_object_name = "categorias"
+
+    def get_queryset(self):
+        return Categoria.objects.filter(usuario=self.request.user)
+
+
+class CategoriaMixin(PropriedadeMixin):
+    model = Categoria
+    form_class = CategoriaForm
+    template_name = "financas/form.html"
+    success_url = reverse_lazy("categorias")
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["rotulo"] = "Categoria"
+        return ctx
+
+
+class CategoriaCreate(UsuarioMixin, CategoriaMixin, CreateView):
+    pass
+
+
+class CategoriaUpdate(UsuarioMixin, CategoriaMixin, UpdateView):
+    pass
+
+
+class CategoriaDelete(CategoriaMixin, DeleteView):
+    template_name = "financas/confirmar_exclusao.html"
+
+    def form_valid(self, form):
+        try:
+            resposta = super().form_valid(form)
+        except ProtectedError:
+            messages.error(self.request, "Essa categoria tem lançamentos. Mova ou exclua os lançamentos antes de removê-la.")
+            return redirect(self.success_url)
+        messages.success(self.request, "Categoria excluída.")
+        return resposta
+
+
+class OrcamentoList(LoginRequiredMixin, ListView):
+    template_name = "financas/orcamentos.html"
+    context_object_name = "orcamentos"
+
+    def get_queryset(self):
+        return Orcamento.objects.filter(usuario=self.request.user).select_related("categoria")
+
+
+class OrcamentoMixin(PropriedadeMixin):
+    model = Orcamento
+    form_class = OrcamentoForm
+    template_name = "financas/form.html"
+    success_url = reverse_lazy("orcamentos")
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["rotulo"] = "Orçamento"
+        return ctx
+
+
+class OrcamentoCreate(UsuarioMixin, OrcamentoMixin, CreateView):
+    pass
+
+
+class OrcamentoUpdate(UsuarioMixin, OrcamentoMixin, UpdateView):
+    pass
+
+
+class OrcamentoDelete(OrcamentoMixin, DeleteView):
+    template_name = "financas/confirmar_exclusao.html"
+
+
+class ExportarView(LoginRequiredMixin, View):
+    def get(self, request, formato):
+        try:
+            exportador = obter_exportador(formato)
+        except FormatoNaoSuportadoError:
+            raise Http404
+        filtro = FiltroForm(request.GET or None, usuario=request.user)
+        if filtro.is_valid():
+            d = filtro.cleaned_data
+            itens = Extrato(request.user, d["tipo"], d["categoria"], d["inicio"], d["fim"], d["busca"]).itens()
+        else:
+            itens = Extrato(request.user).itens()
+        resposta = HttpResponse(exportador.gerar(itens), content_type=exportador.content_type)
+        resposta["Content-Disposition"] = f'attachment; filename="gastos.{exportador.extensao}"'
+        return resposta
+
+
+# ===== financas/urls.py =====
+
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("", views.DashboardView.as_view(), name="dashboard"),
+    path("lancamentos/", views.ExtratoView.as_view(), name="lancamentos"),
+    path("lancamentos/novo/<str:tipo>/", views.LancamentoCreate.as_view(), name="lancamento_novo"),
+    path("lancamentos/<str:tipo>/<int:pk>/editar/", views.LancamentoUpdate.as_view(), name="lancamento_editar"),
+    path("lancamentos/<str:tipo>/<int:pk>/excluir/", views.LancamentoDelete.as_view(), name="lancamento_excluir"),
+    path("categorias/", views.CategoriaList.as_view(), name="categorias"),
+    path("categorias/nova/", views.CategoriaCreate.as_view(), name="categoria_nova"),
+    path("categorias/<int:pk>/editar/", views.CategoriaUpdate.as_view(), name="categoria_editar"),
+    path("categorias/<int:pk>/excluir/", views.CategoriaDelete.as_view(), name="categoria_excluir"),
+    path("orcamentos/", views.OrcamentoList.as_view(), name="orcamentos"),
+    path("orcamentos/novo/", views.OrcamentoCreate.as_view(), name="orcamento_novo"),
+    path("orcamentos/<int:pk>/editar/", views.OrcamentoUpdate.as_view(), name="orcamento_editar"),
+    path("orcamentos/<int:pk>/excluir/", views.OrcamentoDelete.as_view(), name="orcamento_excluir"),
+    path("exportar/<str:formato>/", views.ExportarView.as_view(), name="exportar"),
+    path("cadastro/", views.CadastroView.as_view(), name="cadastro"),
+]
+
+
+# ===== financas/admin.py =====
+
+from django.contrib import admin
+
+from .models import Categoria, Despesa, Orcamento, Receita
+
+
+@admin.register(Categoria)
+class CategoriaAdmin(admin.ModelAdmin):
+    list_display = ("nome", "tipo", "usuario")
+    list_filter = ("tipo",)
+
+
+@admin.register(Despesa, Receita)
+class LancamentoAdmin(admin.ModelAdmin):
+    list_display = ("descricao", "valor", "categoria", "data", "usuario")
+    list_filter = ("categoria", "data")
+    search_fields = ("descricao",)
+
+
+@admin.register(Orcamento)
+class OrcamentoAdmin(admin.ModelAdmin):
+    list_display = ("categoria", "mes", "ano", "limite", "usuario")
+
+
+# ===== financas/templatetags/moeda.py =====
+
+from decimal import Decimal
+
+from django import template
+
+register = template.Library()
+MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto",
+         "setembro", "outubro", "novembro", "dezembro"]
+
+
+@register.filter
+def brl(valor):
+    try:
+        valor = Decimal(valor or 0)
+    except Exception:
+        return valor
+    texto = f"{abs(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"-R$ {texto}" if valor < 0 else f"R$ {texto}"
+
+
+@register.filter
+def nome_mes(numero):
+    return MESES[int(numero) - 1]
+
+
+@register.filter
+def pct_barra(valor):
+    return min(int(valor), 100)
+
+
+# ===== financas/management/commands/popular_exemplo.py =====
+
+from datetime import date
+from decimal import Decimal
+
+from django.contrib.auth.models import User
+from django.core.management.base import BaseCommand
+
+from financas.models import Categoria, Despesa, Orcamento, Receita
+from financas.services import criar_categorias_padrao
+
+
+class Command(BaseCommand):
+    help = "Cria o usuário demo (senha: demo12345) com categorias, lançamentos e um orçamento."
+
+    def handle(self, *args, **opcoes):
+        usuario, criado = User.objects.get_or_create(username="demo")
+        if not criado:
+            self.stdout.write("Usuário demo já existe; nada foi alterado.")
+            return
+        usuario.set_password("demo12345")
+        usuario.save()
+        criar_categorias_padrao(usuario)
+        cat = lambda nome: Categoria.objects.get(usuario=usuario, nome=nome)
+        hoje = date.today()
+        dia = lambda n: date(hoje.year, hoje.month, min(n, 28))
+        Receita.objects.create(usuario=usuario, descricao="Salário", valor=Decimal("4200"), categoria=cat("Salário"), data=dia(1))
+        for desc, nome, valor, d in [("Mercado", "Alimentação", "386.90", 3), ("Almoço", "Alimentação", "35.00", 5),
+                                     ("Aluguel", "Moradia", "1100.00", 5), ("Ônibus", "Transporte", "120.00", 6),
+                                     ("Cinema", "Lazer", "58.00", 8), ("Farmácia", "Saúde", "74.50", 9)]:
+            Despesa.objects.create(usuario=usuario, descricao=desc, valor=Decimal(valor), categoria=cat(nome), data=dia(d))
+        Orcamento.objects.create(usuario=usuario, categoria=cat("Alimentação"), ano=hoje.year, mes=hoje.month, limite=Decimal("500"))
+        self.stdout.write(self.style.SUCCESS("Usuário demo criado (login: demo / senha: demo12345)."))
+
+
+# ===== financas/migrations/0001_initial.py =====
+
+import datetime
+import django.core.validators
+import django.db.models.deletion
+from decimal import Decimal
+from django.conf import settings
+from django.db import migrations, models
+
+
+class Migration(migrations.Migration):
+    initial = True
+
+    dependencies = [
+        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+    ]
+
+    operations = [
+        migrations.CreateModel(
+            name='Categoria',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('nome', models.CharField(max_length=60)),
+                ('tipo', models.CharField(choices=[('despesa', 'Despesa'), ('receita', 'Receita')], default='despesa', max_length=10)),
+                ('cor', models.CharField(default='#0E5A64', help_text='Cor em hexadecimal, ex.: #0E5A64', max_length=7)),
+                ('usuario', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='categorias', to=settings.AUTH_USER_MODEL)),
+            ],
+            options={
+                'ordering': ['tipo', 'nome'],
+            },
+        ),
+        migrations.CreateModel(
+            name='Despesa',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('descricao', models.CharField(max_length=120, verbose_name='descrição')),
+                ('valor', models.DecimalField(decimal_places=2, max_digits=12, validators=[django.core.validators.MinValueValidator(Decimal('0.01'))])),
+                ('data', models.DateField(default=datetime.date.today)),
+                ('observacao', models.TextField(blank=True, verbose_name='observação')),
+                ('criado_em', models.DateTimeField(auto_now_add=True)),
+                ('categoria', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='%(class)ss', to='financas.categoria')),
+                ('usuario', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='%(class)ss', to=settings.AUTH_USER_MODEL)),
+            ],
+            options={
+                'ordering': ['-data', '-id'],
+                'abstract': False,
+            },
+        ),
+        migrations.CreateModel(
+            name='Orcamento',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('ano', models.PositiveSmallIntegerField()),
+                ('mes', models.PositiveSmallIntegerField()),
+                ('limite', models.DecimalField(decimal_places=2, max_digits=12, validators=[django.core.validators.MinValueValidator(Decimal('0.01'))])),
+                ('categoria', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='orcamentos', to='financas.categoria')),
+                ('usuario', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='orcamentos', to=settings.AUTH_USER_MODEL)),
+            ],
+            options={
+                'ordering': ['-ano', '-mes', 'categoria__nome'],
+            },
+        ),
+        migrations.CreateModel(
+            name='Receita',
+            fields=[
+                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('descricao', models.CharField(max_length=120, verbose_name='descrição')),
+                ('valor', models.DecimalField(decimal_places=2, max_digits=12, validators=[django.core.validators.MinValueValidator(Decimal('0.01'))])),
+                ('data', models.DateField(default=datetime.date.today)),
+                ('observacao', models.TextField(blank=True, verbose_name='observação')),
+                ('criado_em', models.DateTimeField(auto_now_add=True)),
+                ('categoria', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='%(class)ss', to='financas.categoria')),
+                ('usuario', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='%(class)ss', to=settings.AUTH_USER_MODEL)),
+            ],
+            options={
+                'ordering': ['-data', '-id'],
+                'abstract': False,
+            },
+        ),
+        migrations.AddConstraint(
+            model_name='categoria',
+            constraint=models.UniqueConstraint(fields=('usuario', 'nome', 'tipo'), name='categoria_unica_por_usuario'),
+        ),
+        migrations.AddConstraint(
+            model_name='orcamento',
+            constraint=models.UniqueConstraint(fields=('usuario', 'categoria', 'ano', 'mes'), name='orcamento_unico_por_mes'),
+        ),
+    ]
+
+
+# ===== financas/tests.py =====
+
+import json
+from datetime import date
+from decimal import Decimal
+
+from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+from django.urls import reverse
+
+from .exceptions import FormatoNaoSuportadoError
+from .models import Categoria, Despesa, Orcamento, Receita
+from .services import (Extrato, ExportadorCSV, ExportadorJSON, ResumoFinanceiro, criar_categorias_padrao,
+                       obter_exportador)
+
+
+class BaseTeste(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("ana", password="senha-forte-123")
+        criar_categorias_padrao(self.user)
+        self.alim = Categoria.objects.get(usuario=self.user, nome="Alimentação")
+        self.transp = Categoria.objects.get(usuario=self.user, nome="Transporte")
+        self.salario = Categoria.objects.get(usuario=self.user, nome="Salário")
+
+    def despesa(self, valor="35.00", cat=None, dia=25, mes=9, desc="Almoço"):
+        return Despesa.objects.create(usuario=self.user, descricao=desc, valor=Decimal(valor),
+                                      categoria=cat or self.alim, data=date(2026, mes, dia))
+
+
+class ModeloTests(BaseTeste):
+    def test_polimorfismo_valor_assinado(self):
+        d = self.despesa("10")
+        r = Receita.objects.create(usuario=self.user, descricao="Pix", valor=Decimal("10"), categoria=self.salario)
+        self.assertEqual(d.valor_assinado, Decimal("-10"))
+        self.assertEqual(r.valor_assinado, Decimal("10"))
+
+    def test_valor_deve_ser_positivo(self):
+        d = Despesa(usuario=self.user, descricao="x", valor=Decimal("0"), categoria=self.alim)
+        with self.assertRaises(ValidationError):
+            d.full_clean()
+
+    def test_categoria_de_tipo_errado_e_recusada(self):
+        d = Despesa(usuario=self.user, descricao="x", valor=Decimal("5"), categoria=self.salario)
+        with self.assertRaises(ValidationError):
+            d.full_clean()
+
+    def test_categoria_de_outro_usuario_e_recusada(self):
+        outro = User.objects.create_user("beto", password="senha-forte-123")
+        criar_categorias_padrao(outro)
+        cat = Categoria.objects.get(usuario=outro, nome="Lazer")
+        d = Despesa(usuario=self.user, descricao="x", valor=Decimal("5"), categoria=cat)
+        with self.assertRaises(ValidationError):
+            d.full_clean()
+
+    def test_orcamento_status(self):
+        o = Orcamento.objects.create(usuario=self.user, categoria=self.alim, ano=2026, mes=9, limite=Decimal("100"))
+        self.assertEqual(o.status, "ok")
+        self.despesa("85")
+        self.assertEqual(o.status, "atencao")
+        self.despesa("30", dia=26)
+        self.assertEqual(o.status, "estourado")
+        self.assertEqual(o.restante, Decimal("-15"))
+
+    def test_orcamento_so_para_despesa(self):
+        o = Orcamento(usuario=self.user, categoria=self.salario, ano=2026, mes=9, limite=Decimal("10"))
+        with self.assertRaises(ValidationError):
+            o.full_clean()
+
+
+class ServicoTests(BaseTeste):
+    def test_resumo(self):
+        self.despesa("30"); self.despesa("70", cat=self.transp, dia=26)
+        Receita.objects.create(usuario=self.user, descricao="Salário", valor=Decimal("500"),
+                               categoria=self.salario, data=date(2026, 9, 5))
+        self.despesa("999", mes=8)
+        r = ResumoFinanceiro(self.user, date(2026, 9, 1), date(2026, 9, 30))
+        self.assertEqual(r.total_despesas, Decimal("100"))
+        self.assertEqual(r.total_receitas, Decimal("500"))
+        self.assertEqual(r.saldo, Decimal("400"))
+        self.assertEqual(r.media_despesas, Decimal("50.00"))
+        self.assertEqual(r.percentual_gasto, 20)
+        self.assertEqual([c["nome"] for c in r.despesas_por_categoria()], ["Transporte", "Alimentação"])
+
+    def test_resumo_vazio_nao_divide_por_zero(self):
+        r = ResumoFinanceiro(self.user, date(2026, 9, 1), date(2026, 9, 30))
+        self.assertEqual(r.media_despesas, 0)
+        self.assertEqual(r.percentual_gasto, 0)
+
+    def test_extrato_filtros(self):
+        self.despesa("30", desc="Pizza"); self.despesa("70", cat=self.transp, dia=10, desc="Ônibus")
+        self.assertEqual(len(Extrato(self.user).itens()), 2)
+        self.assertEqual(len(Extrato(self.user, categoria=self.transp).itens()), 1)
+        self.assertEqual(len(Extrato(self.user, inicio=date(2026, 9, 20)).itens()), 1)
+        self.assertEqual(len(Extrato(self.user, busca="pizza").itens()), 1)
+        self.assertEqual(len(Extrato(self.user, tipo="receita").itens()), 0)
+
+    def test_exportadores(self):
+        self.despesa("30")
+        itens = Extrato(self.user).itens()
+        self.assertIn("Almoço", ExportadorCSV().gerar(itens))
+        self.assertEqual(json.loads(ExportadorJSON().gerar(itens))[0]["valor"], "30.00")
+        with self.assertRaises(FormatoNaoSuportadoError):
+            obter_exportador("xml")
+
+
+class ViewTests(BaseTeste):
+    def setUp(self):
+        super().setUp()
+        self.client.login(username="ana", password="senha-forte-123")
+
+    def test_paginas_exigem_login(self):
+        self.client.logout()
+        resp = self.client.get(reverse("dashboard"))
+        self.assertRedirects(resp, "/contas/login/?next=/")
+
+    def test_dashboard_abre(self):
+        self.assertEqual(self.client.get(reverse("dashboard")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("dashboard") + "?mes=lixo").status_code, 200)
+
+    def test_criar_despesa(self):
+        resp = self.client.post(reverse("lancamento_novo", args=["despesa"]), {
+            "descricao": "Café", "valor": "8.50", "categoria": self.alim.pk, "data": "2026-09-25", "observacao": ""})
+        self.assertRedirects(resp, reverse("lancamentos"))
+        self.assertEqual(Despesa.objects.get().valor, Decimal("8.50"))
+
+    def test_valor_negativo_mostra_erro(self):
+        resp = self.client.post(reverse("lancamento_novo", args=["despesa"]), {
+            "descricao": "Café", "valor": "-1", "categoria": self.alim.pk, "data": "2026-09-25"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(Despesa.objects.count(), 0)
+
+    def test_editar_e_excluir(self):
+        d = self.despesa()
+        self.client.post(reverse("lancamento_editar", args=["despesa", d.pk]), {
+            "descricao": "Jantar", "valor": "50", "categoria": self.alim.pk, "data": "2026-09-25"})
+        d.refresh_from_db()
+        self.assertEqual(d.descricao, "Jantar")
+        self.client.post(reverse("lancamento_excluir", args=["despesa", d.pk]))
+        self.assertEqual(Despesa.objects.count(), 0)
+
+    def test_nao_acessa_dados_de_outro_usuario(self):
+        d = self.despesa()
+        self.client.logout()
+        User.objects.create_user("beto", password="senha-forte-123")
+        self.client.login(username="beto", password="senha-forte-123")
+        self.assertEqual(self.client.get(reverse("lancamento_editar", args=["despesa", d.pk])).status_code, 404)
+
+    def test_tipo_invalido_404(self):
+        self.assertEqual(self.client.get("/lancamentos/novo/xyz/").status_code, 404)
+
+    def test_categoria_com_lancamento_nao_e_excluida(self):
+        self.despesa()
+        self.client.post(reverse("categoria_excluir", args=[self.alim.pk]))
+        self.assertTrue(Categoria.objects.filter(pk=self.alim.pk).exists())
+
+    def test_categoria_duplicada_e_recusada(self):
+        resp = self.client.post(reverse("categoria_nova"), {"nome": "alimentação", "tipo": "despesa", "cor": "#112233"})
+        self.assertEqual(resp.status_code, 200)
+
+    def test_orcamento_duplicado_e_recusado(self):
+        dados = {"categoria": self.alim.pk, "mes": 9, "ano": 2026, "limite": "300"}
+        self.client.post(reverse("orcamento_novo"), dados)
+        resp = self.client.post(reverse("orcamento_novo"), dados)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(Orcamento.objects.count(), 1)
+
+    def test_filtro_e_exportacao(self):
+        self.despesa()
+        self.assertContains(self.client.get(reverse("lancamentos") + "?categoria=%d" % self.alim.pk), "Almoço")
+        resp = self.client.get(reverse("exportar", args=["csv"]))
+        self.assertIn("attachment", resp["Content-Disposition"])
+        self.assertEqual(self.client.get("/exportar/xml/").status_code, 404)
+
+    def test_cadastro_cria_categorias_padrao(self):
+        self.client.logout()
+        resp = self.client.post(reverse("cadastro"), {
+            "username": "novo", "password1": "uma-senha-bem-longa-9", "password2": "uma-senha-bem-longa-9"})
+        self.assertRedirects(resp, reverse("dashboard"))
+        self.assertEqual(Categoria.objects.filter(usuario__username="novo").count(), 9)
